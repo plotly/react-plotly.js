@@ -187,6 +187,51 @@ describe('<Plotly/>', () => {
     });
 
     describe('managing event handlers', () => {
+      test.each([true, false])(
+        'handles a rejected first render (emitter ready: %s)',
+        async (ready) => {
+          const error = new Error('Map error.');
+          const on = jest.fn();
+          const onClick = jest.fn();
+          const onHover = jest.fn();
+          const onRelayout = jest.fn();
+          const onError = jest.fn();
+          const onInitialized = jest.fn();
+
+          Plotly.react.mockImplementationOnce((gd) => {
+            if (ready) {
+              gd.on = on;
+              gd.removeListener = jest.fn();
+            }
+            return Promise.reject(error);
+          });
+
+          await act(async () => {
+            render(
+              <PlotComponent
+                onClick={onClick}
+                onHover={onHover}
+                onRelayout={onRelayout}
+                onError={onError}
+                onInitialized={onInitialized}
+              />
+            );
+          });
+
+          expect(onError.mock.calls).toEqual([[error]]);
+          expect(onInitialized).not.toHaveBeenCalled();
+          expect(on.mock.calls).toEqual(
+            ready
+              ? [
+                  ['plotly_click', onClick],
+                  ['plotly_hover', onHover],
+                  ['plotly_relayout', onRelayout],
+                ]
+              : []
+          );
+        }
+      );
+
       test('should add an event handler when one does not already exist', (done) => {
         let received;
         const onRelayout = (evt) => {

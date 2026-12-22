@@ -136,14 +136,29 @@ export default function plotComponentFactory(Plotly) {
 
     function runPlotlyReact(shouldInvokeResize, figureCallback, shouldAttachUpdateEvents) {
       promiseRef.current = promiseRef.current
-        .then(() => {
+        .then(async () => {
           if (unmountingRef.current) {
-            return void 0;
+            return;
           }
-          if (!elRef.current) {
+          const el = elRef.current;
+          if (!el) {
             throw new Error('Missing element reference');
           }
-          return Plotly.react(elRef.current, {data, layout, config, frames});
+          try {
+            await Plotly.react(el, {data, layout, config, frames});
+          } catch (err) {
+            // A partially rendered plot can still emit events, for example
+            // when a map tile fails after Plotly initialized the graph div.
+            if (
+              !unmountingRef.current &&
+              elRef.current === el &&
+              typeof el.on === 'function' &&
+              typeof el.removeListener === 'function'
+            ) {
+              syncEventHandlers();
+            }
+            throw err;
+          }
         })
         .then(() => {
           if (unmountingRef.current) {
