@@ -187,6 +187,123 @@ describe('<Plotly/>', () => {
     });
 
     describe('managing event handlers', () => {
+      describe('after a rejected first render', () => {
+        const error = new Error('Map error.');
+        const firstData = [{x: [1]}];
+        const nextData = [{x: [1, 2]}];
+        let props, gd, view, resize;
+
+        const element = (extra) => (
+          <PlotComponent
+            {...props}
+            {...extra}
+            ref={(el) => {
+              gd = el || gd;
+            }}
+          />
+        );
+
+        async function renderRejected({emitterReady = true} = {}) {
+          Plotly.react.mockImplementationOnce((el) => {
+            if (emitterReady) {
+              Plotly.newPlot(el);
+            }
+            return Promise.reject(error);
+          });
+          await act(async () => {
+            view = render(element({data: firstData}));
+          });
+        }
+
+        // Plotly.react starts from scratch when the failed render left no full
+        // figure behind, and that path removes every listener.
+        async function rerenderFromScratch(extra) {
+          Plotly.react.mockImplementationOnce((el) => {
+            delete el.__ee__;
+            return Plotly.newPlot(el);
+          });
+          await act(async () => {
+            view.rerender(element({data: nextData, ...extra}));
+          });
+        }
+
+        beforeEach(() => {
+          resize = jest.fn();
+          Plotly.Plots = {resize};
+          props = {
+            onClick: jest.fn(),
+            onError: jest.fn(),
+            onInitialized: jest.fn(),
+            onUpdate: jest.fn(),
+          };
+        });
+
+        afterEach(() => {
+          view.unmount();
+          delete Plotly.Plots;
+        });
+
+        test('reports the error and forwards events', async () => {
+          await renderRejected();
+          expect(props.onError.mock.calls).toEqual([[error]]);
+          expect(props.onInitialized).not.toHaveBeenCalled();
+          expect(props.onUpdate).not.toHaveBeenCalled();
+
+          gd.emit('plotly_click', {hello: 'world'});
+          expect(props.onClick.mock.calls).toEqual([[{hello: 'world'}]]);
+          gd.emit('plotly_relayout');
+          expect(props.onUpdate).toHaveBeenCalledTimes(1);
+        });
+
+        test('only reports the error when the emitter is not ready', async () => {
+          await renderRejected({emitterReady: false});
+          expect(props.onError.mock.calls).toEqual([[error]]);
+          expect(gd.on).toBeUndefined();
+        });
+
+        test('handles window resizes', async () => {
+          props.useResizeHandler = true;
+          await renderRejected();
+          expect(resize).not.toHaveBeenCalled();
+          window.dispatchEvent(new Event('resize'));
+          expect(resize).toHaveBeenCalledTimes(1);
+        });
+
+        test('forwards events after a rerender that drops the listeners', async () => {
+          await renderRejected();
+          await rerenderFromScratch();
+          expect(props.onUpdate).toHaveBeenCalledTimes(1);
+
+          gd.emit('plotly_click');
+          expect(props.onClick).toHaveBeenCalledTimes(1);
+          gd.emit('plotly_relayout');
+          expect(props.onUpdate).toHaveBeenCalledTimes(2);
+        });
+
+        test('uses the latest handler after a rerender', async () => {
+          const nextOnClick = jest.fn();
+          await renderRejected();
+          await rerenderFromScratch({onClick: nextOnClick});
+          gd.emit('plotly_click');
+          expect(props.onClick).not.toHaveBeenCalled();
+          expect(nextOnClick).toHaveBeenCalledTimes(1);
+        });
+      });
+
+      test('does not duplicate listeners across rerenders', async () => {
+        const onClick = jest.fn();
+        const onUpdate = jest.fn();
+        const plot = await createPlot({onClick, onUpdate});
+        await act(async () => plot.setProps({data: [{x: [1]}]}));
+        await act(async () => plot.setProps({data: [{x: [1, 2]}]}));
+        onUpdate.mockClear();
+
+        plot.gd.emit('plotly_click');
+        expect(onClick).toHaveBeenCalledTimes(1);
+        plot.gd.emit('plotly_relayout');
+        expect(onUpdate).toHaveBeenCalledTimes(1);
+      });
+
       test('should add an event handler when one does not already exist', (done) => {
         let received;
         const onRelayout = (evt) => {

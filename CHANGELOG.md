@@ -11,6 +11,10 @@ where X.Y.Z is the semver of most recent react-plotly.js release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Event handlers, `onUpdate`, and `useResizeHandler` now work after `Plotly.react` rejects a render [[#388](https://github.com/plotly/react-plotly.js/pull/388)], with thanks to @harsh21234i for the contribution!
+
 ## [4.1.0] - 2026-07-29
 
 ### Added
