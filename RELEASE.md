@@ -6,6 +6,7 @@ and `vX.Y.Z` with the git tag (e.g. `v3.0.0`).
 
 ## Prerequisites
 
+- Node.js 22 (22.18 or later), 24 (24.11 or later), or 26 and later. The `tsup` build does not support other versions.
 - npm publish access to the [`react-plotly.js`](https://www.npmjs.com/package/react-plotly.js) package. Granted by an existing maintainer via the npm `plotly` org.
 - npm two-factor authentication configured (`npm profile get`). Publishes require an OTP.
 - Push access to `plotly/react-plotly.js` on GitHub, including tag-creation permission.

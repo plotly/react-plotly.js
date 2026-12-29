@@ -328,6 +328,8 @@ root.render(
 
 ## Development
 
+Development needs Node.js 22 (22.18 or later), 24 (24.11 or later), or 26 and later.
+
 To get started:
 
 ```bash
