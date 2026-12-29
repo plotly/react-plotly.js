@@ -25,14 +25,14 @@ export default {
     state.gd = attachEmitter(gd);
 
     setTimeout(() => {
-      state.gd.emit('plotly_afterplot');
+      gd.emit('plotly_afterplot');
     }, ASYNC_DELAY);
   }),
   react: jest.fn((gd) => {
     state.gd = attachEmitter(gd);
 
     setTimeout(() => {
-      state.gd.emit('plotly_afterplot');
+      gd.emit('plotly_afterplot');
     }, ASYNC_DELAY);
   }),
   relayout: jest.fn((gd) => {

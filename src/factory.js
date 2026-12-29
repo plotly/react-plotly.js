@@ -82,7 +82,7 @@ export default function plotComponentFactory(Plotly) {
 
       if (prevRef.current === null) {
         prevRef.current = {data, layout, config, frames, revision};
-        runPlotlyReact(true, onInitialized, true);
+        runPlotlyReact(true, onInitialized);
         return;
       }
 
@@ -105,7 +105,7 @@ export default function plotComponentFactory(Plotly) {
         return;
       }
 
-      runPlotlyReact(false, onUpdate, false);
+      runPlotlyReact(false, onUpdate);
     });
 
     // Cleanup effect — runs on unmount only.
@@ -134,7 +134,7 @@ export default function plotComponentFactory(Plotly) {
       };
     }, []);
 
-    function runPlotlyReact(shouldInvokeResize, figureCallback, shouldAttachUpdateEvents) {
+    function runPlotlyReact(shouldInvokeResize, figureCallback) {
       promiseRef.current = promiseRef.current
         .then(async () => {
           if (unmountingRef.current) {
@@ -155,7 +155,9 @@ export default function plotComponentFactory(Plotly) {
               typeof el.on === 'function' &&
               typeof el.removeListener === 'function'
             ) {
+              syncWindowResize(false);
               syncEventHandlers();
+              syncUpdateEvents();
             }
             throw err;
           }
@@ -167,9 +169,7 @@ export default function plotComponentFactory(Plotly) {
           syncWindowResize(shouldInvokeResize);
           syncEventHandlers();
           invokeFigureCallback(figureCallback);
-          if (shouldAttachUpdateEvents) {
-            attachUpdateEvents();
-          }
+          syncUpdateEvents();
         })
         .catch((err) => {
           if (typeof onError === 'function') {
@@ -187,11 +187,18 @@ export default function plotComponentFactory(Plotly) {
       callback({data: el.data, layout: el.layout, frames: f}, el);
     }
 
-    function attachUpdateEvents() {
-      if (!elRef.current || !elRef.current.removeListener) {
+    // Plotly.react can drop every listener when it draws the plot from scratch,
+    // for example after a failed render. The wrapper cannot detect this, so each
+    // sync removes and adds its listeners again. This also prevents duplicates.
+    function syncUpdateEvents() {
+      const el = elRef.current;
+      if (!el || !el.removeListener) {
         return;
       }
-      updateEvents.forEach((evt) => elRef.current.on(evt, handleUpdate));
+      updateEvents.forEach((evt) => {
+        el.removeListener(evt, handleUpdate);
+        el.on(evt, handleUpdate);
+      });
     }
 
     function syncWindowResize(invoke) {
@@ -213,14 +220,10 @@ export default function plotComponentFactory(Plotly) {
     function syncEventHandlers() {
       eventNames.forEach((eventName) => {
         const prop = eventProps[getPropName(eventName)];
-        const handler = handlersRef.current[eventName];
-        const hasHandler = Boolean(handler);
-        if (prop && !hasHandler) {
-          addEventHandler(eventName, prop);
-        } else if (!prop && hasHandler) {
+        if (handlersRef.current[eventName]) {
           removeEventHandler(eventName);
-        } else if (prop && hasHandler && prop !== handler) {
-          removeEventHandler(eventName);
+        }
+        if (prop) {
           addEventHandler(eventName, prop);
         }
       });
