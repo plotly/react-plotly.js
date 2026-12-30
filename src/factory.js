@@ -46,6 +46,8 @@ export default function plotComponentFactory(Plotly) {
     onUpdateRef.current = onUpdate;
     const onPurgeRef = useRef(onPurge);
     onPurgeRef.current = onPurge;
+    const eventPropsRef = useRef(eventProps);
+    eventPropsRef.current = eventProps;
 
     // Stable closure for plotly update events. Reads latest `onUpdate` via the
     // ref so the listener identity stays the same across renders — we need the
@@ -102,6 +104,7 @@ export default function plotComponentFactory(Plotly) {
       prevRef.current = {data, layout, config, frames, revision};
 
       if (!figureChanged && (!revisionWasDefined || !revisionChanged)) {
+        updateEventHandlers();
         return;
       }
 
@@ -217,9 +220,27 @@ export default function plotComponentFactory(Plotly) {
       }
     }
 
+    // The figure is unchanged, so there is no Plotly.react call to sync the event
+    // handlers after. Queue the sync so that it never runs during a render.
+    function updateEventHandlers() {
+      const handlersChanged = eventNames.some(
+        (eventName) => handlersRef.current[eventName] !== eventProps[getPropName(eventName)]
+      );
+      if (!handlersChanged) {
+        return;
+      }
+      promiseRef.current = promiseRef.current.then(() => {
+        if (unmountingRef.current || !elRef.current || !elRef.current.removeListener) {
+          return;
+        }
+        syncEventHandlers();
+        syncUpdateEvents();
+      });
+    }
+
     function syncEventHandlers() {
       eventNames.forEach((eventName) => {
-        const prop = eventProps[getPropName(eventName)];
+        const prop = eventPropsRef.current[getPropName(eventName)];
         if (handlersRef.current[eventName]) {
           removeEventHandler(eventName);
         }
