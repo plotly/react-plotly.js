@@ -304,6 +304,50 @@ describe('<Plotly/>', () => {
         expect(onUpdate).toHaveBeenCalledTimes(1);
       });
 
+      test('uses the latest handler when only the handler changes', async () => {
+        const first = jest.fn();
+        const second = jest.fn();
+        const plot = await createPlot({onClick: first});
+        Plotly.react.mockClear();
+        await act(async () => plot.setProps({onClick: second}));
+
+        plot.gd.emit('plotly_click');
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(1);
+
+        await act(async () => plot.setProps({onClick: undefined})); // eslint-disable-line no-undefined
+        plot.gd.emit('plotly_click');
+        expect(second).toHaveBeenCalledTimes(1);
+        expect(Plotly.react).not.toHaveBeenCalled();
+      });
+
+      test('uses the latest handler when it changes during the first render', async () => {
+        const first = jest.fn();
+        const second = jest.fn();
+        let gd, finish;
+        Plotly.react.mockImplementationOnce((el) => {
+          Plotly.newPlot(el);
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        });
+        const element = (onClick) => (
+          <PlotComponent
+            onClick={onClick}
+            ref={(el) => {
+              gd = el || gd;
+            }}
+          />
+        );
+        const view = render(element(first));
+        await act(async () => view.rerender(element(second)));
+        await act(async () => finish());
+
+        gd.emit('plotly_click');
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(1);
+      });
+
       test('should add an event handler when one does not already exist', (done) => {
         let received;
         const onRelayout = (evt) => {
